@@ -17,6 +17,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Create local.properties for build
+        run: touch spotube_plugin_jiosaavn/local.properties
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
