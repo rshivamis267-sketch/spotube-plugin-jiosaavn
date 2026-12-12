@@ -24,10 +24,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build JioSaavn Plugin
-        run: ./gradlew build -x test --no-daemon
+        run: ./gradlew assemble --no-daemon
 
       - name: Upload .smplug Plugin File
         uses: actions/upload-artifact@v4
         with:
           name: JioSaavn-Fixed-Plugin
-          path: spotube_plugin_jiosaavn/build/**/*.smplug
+          path: spotube_plugin_jiosaavn/**/*.smplug
