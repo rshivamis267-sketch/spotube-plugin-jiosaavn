@@ -24,10 +24,14 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build JioSaavn Plugin
-        run: ./gradlew assemble --no-daemon
+        run: ./gradlew build -x jsTest -x jvmTest --no-daemon
+
+      - name: Locate .smplug file
+        run: find . -name "*.smplug"
 
       - name: Upload .smplug Plugin File
         uses: actions/upload-artifact@v4
         with:
           name: JioSaavn-Fixed-Plugin
-          path: spotube_plugin_jiosaavn/**/*.smplug
+          path: "**/build/**/*.smplug"
+          if-no-files-found: error
