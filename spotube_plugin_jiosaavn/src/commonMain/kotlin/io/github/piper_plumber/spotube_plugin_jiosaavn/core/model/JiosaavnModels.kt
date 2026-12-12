@@ -10,7 +10,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.jsonPrimitive
-
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 data class IdTokenPair(
     val id: String,
     val token: String,
@@ -478,14 +481,19 @@ data class RadioStationMoreInfo(
 @Serializable
 data class LaunchData(
     @SerialName("history")
+    @Serializable(with = LenientLaunchItemListSerializer::class)
     val history: List<LaunchItem>? = null,
     @SerialName("new_trending")
+    @Serializable(with = LenientLaunchItemListSerializer::class)
     val newTrending: List<LaunchItem>? = null,
     @SerialName("top_playlists")
+    @Serializable(with = LenientLaunchItemListSerializer::class)
     val topPlaylists: List<LaunchItem>? = null,
     @SerialName("top_shows")
+    @Serializable(with = LenientLaunchItemListSerializer::class)
     val topShows: List<LaunchItem>? = null,
     @SerialName("charts")
+    @Serializable(with = LenientLaunchItemListSerializer::class)
     val charts: List<LaunchItem>? = null,
     @SerialName("modules")
     val modules: Map<String, LaunchModule>? = null,
@@ -1728,3 +1736,31 @@ object TopSearchMoreInfoSerializer : LenientObjectSerializer<TopSearchMoreInfo>(
 object TopShowMoreInfoSerializer : LenientObjectSerializer<TopShowMoreInfo>(TopShowMoreInfo.generatedSerializer())
 object TrendingMoreInfoSerializer : LenientObjectSerializer<TrendingMoreInfo>(TrendingMoreInfo.generatedSerializer())
 object PlaylistDetailsMoreInfoSerializer : LenientObjectSerializer<PlaylistDetailsMoreInfo>(PlaylistDetailsMoreInfo.generatedSerializer())
+// Musiva Fix: homeFeed mein aane wale JsonNull items aur null fields ko safely handle karne ke liye
+object LenientLaunchItemListSerializer :
+    JsonTransformingSerializer<List<LaunchItem>>(ListSerializer(LaunchItem.serializer())) {
+
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        if (element !is JsonArray) return JsonArray(emptyList())
+
+        val cleanedItems = element.mapNotNull { item ->
+            if (item !is JsonObject) return@mapNotNull null
+
+            val map = item.toMutableMap()
+            val requiredStrings = listOf("id", "title", "type", "perma_url", "image")
+            for (key in requiredStrings) {
+                if (map[key] == null || map[key] is JsonNull) {
+                    map[key] = JsonPrimitive("")
+                }
+            }
+            if (map["more_info"] == null || map["more_info"] is JsonNull || map["more_info"] !is JsonObject) {
+                map["more_info"] = JsonObject(emptyMap())
+            }
+            if (map["modules"] != null && map["modules"] !is JsonObject) {
+                map["modules"] = JsonNull
+            }
+            JsonObject(map)
+        }
+        return JsonArray(cleanedItems)
+    }
+}
