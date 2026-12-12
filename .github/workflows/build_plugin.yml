@@ -26,20 +26,69 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build JioSaavn Plugin
-        run: ./gradlew build -x jsTest -x jvmTest --no-daemon
-
-      - name: Locate .smplug file
+      - name: Build JioSaavn Plugin Package
         run: |
-          mkdir -p release_out
-          find . -name "*.smplug" -exec cp {} release_out/jiosaavn.smplug \;
-          ls -lh release_out/
+          PLUGIN_TASK=$(./gradlew :spotube_plugin_jiosaavn:tasks --all | grep -oE '[a-zA-Z0-9_-]*(Plugin|Smplug)[a-zA-Z0-9_-]*' | grep -ivE 'test|check|clean|publish|maven|pom|metadata' | head -n 1)
+          echo "Detected plugin task: $PLUGIN_TASK"
+          if [ -n "$PLUGIN_TASK" ]; then
+            ./gradlew ":spotube_plugin_jiosaavn:$PLUGIN_TASK" :spotube_plugin_jiosaavn:compileProductionExecutableKotlinJsZipline --no-daemon
+          else
+            ./gradlew :spotube_plugin_jiosaavn:compileProductionExecutableKotlinJsZipline --no-daemon
+          fi
+
+      - name: Prepare jiosaavn.smplug
+        run: |
+          python3 - << 'EOF'
+          import os, shutil, zipfile
+
+          os.makedirs("release_out", exist_ok=True)
+          out_file = "release_out/jiosaavn.smplug"
+
+          smplug_files = []
+          manifest_files = []
+          plugin_jsons = []
+
+          for root, _, files in os.walk("spotube_plugin_jiosaavn/build"):
+              for f in files:
+                  full = os.path.join(root, f)
+                  if f.endswith(".smplug"):
+                      smplug_files.append(full)
+                  elif f == "manifest.zipline.json":
+                      manifest_files.append(full)
+                  elif f == "plugin.json":
+                      plugin_jsons.append(full)
+
+          if smplug_files:
+              shutil.copy2(smplug_files[0], out_file)
+              print(f"Copied built plugin: {smplug_files[0]}")
+          elif manifest_files:
+              zipline_dir = os.path.dirname(manifest_files[0])
+              with zipfile.ZipFile(out_file, "w", zipfile.ZIP_DEFLATED) as zf:
+                  for f in os.listdir(zipline_dir):
+                      fp = os.path.join(zipline_dir, f)
+                      if os.path.isfile(fp):
+                          zf.write(fp, arcname=f)
+                  if plugin_jsons and not os.path.exists(os.path.join(zipline_dir, "plugin.json")):
+                      zf.write(plugin_jsons[0], arcname="plugin.json")
+                  if os.path.exists("spotube_plugin_jiosaavn/logo.png"):
+                      zf.write("spotube_plugin_jiosaavn/logo.png", arcname="logo.png")
+              print(f"Packaged Zipline output from: {zipline_dir}")
+          else:
+              raise SystemExit("ERROR: Neither .smplug nor manifest.zipline.json was generated!")
+
+          with zipfile.ZipFile(out_file, "r") as zf:
+              names = zf.namelist()
+              print("Contents of jiosaavn.smplug:", names)
+              if "plugin.json" not in names or "manifest.zipline.json" not in names:
+                  raise SystemExit("ERROR: jiosaavn.smplug is missing plugin.json or manifest.zipline.json!")
+          EOF
 
       - name: Upload .smplug Artifact
         uses: actions/upload-artifact@v4
         with:
           name: JioSaavn-Fixed-Plugin
           path: release_out/jiosaavn.smplug
+          if-no-files-found: error
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
