@@ -29,7 +29,28 @@ class RealMetadataArtistAPI(
     }
 
     override suspend fun artistOverview(id: String): MetadataArtistOverview {
-        TODO("Not yet implemented")
+        val response = jiosaavn.webapi.getArtist(token = IdTokenPair.token(id))
+        val artist = response.toMetadataArtist()
+        val top10Tracks = response.topSongs
+            ?.take(10)
+            ?.map { it.toMetadataTrack() }
+            ?: emptyList()
+        val albums = try {
+            getArtistAlbums(id = id, pagination = null)
+        } catch (_: Exception) {
+            PaginationResult(
+                items = emptyList(),
+                totalCount = 0,
+                nextPagination = null
+            )
+        }
+        return MetadataArtistOverview(
+            artist = artist,
+            top10Tracks = top10Tracks,
+            albums = albums,
+            relatedArtists = relatedArtists(id = id, pagination = null),
+            featuredPlaylists = featuredPlaylists(id = id, pagination = null)
+        )
     }
 
     override suspend fun getArtistTop10Tracks(id: String): List<MetadataTrack> {
@@ -45,14 +66,22 @@ class RealMetadataArtistAPI(
         id: String,
         pagination: PaginationStrategy?
     ): PaginationResult<MetadataArtist.Basic> {
-        TODO("Not yet implemented")
+        return PaginationResult(
+            items = emptyList(),
+            totalCount = 0,
+            nextPagination = null
+        )
     }
 
     override suspend fun featuredPlaylists(
         id: String,
         pagination: PaginationStrategy?
     ): PaginationResult<MetadataPlaylist> {
-        TODO("Not yet implemented")
+        return PaginationResult(
+            items = emptyList(),
+            totalCount = 0,
+            nextPagination = null
+        )
     }
 
     override suspend fun getArtistAlbums(
